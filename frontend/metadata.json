@@ -1,0 +1,6 @@
+{
+  "name": "Presence",
+  "description": "Classroom attendance from a photo in under a minute. Snap a classroom photo to mark attendance, or sign in with your face to check your subject records.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
