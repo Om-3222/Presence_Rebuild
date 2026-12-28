@@ -10,13 +10,16 @@ import {
 import type { StudentProfile, ThemeMode } from '../../types';
 import {
   ApiError,
+  enrollStudentVoice,
   loginStudent,
   registerStudent,
   setStoredAuth,
 } from '../../api/client';
+import { useUiStore } from '../../store/useUiStore';
 import { BrandMark } from '../../components/BrandMark';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ThemeToggle } from '../../components/ThemeToggle';
+import { VoiceRecorderCard } from '../../components/VoiceRecorderCard';
 
 interface StudentRegistrationScreenProps {
   theme: ThemeMode;
@@ -34,6 +37,7 @@ export function StudentRegistrationScreen({
   const [fullName, setFullName] = useState('');
   const [consent, setConsent] = useState(false);
   const [capturedImage, setCapturedImage] = useState<File | Blob | null>(null);
+  const [voiceAudio, setVoiceAudio] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [liveCameraActive, setLiveCameraActive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -186,6 +190,21 @@ export function StudentRegistrationScreen({
 
       const loginRes = await loginStudent(capturedImage);
       setStoredAuth(loginRes.access_token, 'student');
+
+      if (voiceAudio) {
+        try {
+          await enrollStudentVoice(voiceAudio);
+        } catch (voiceErr) {
+          const detail =
+            voiceErr instanceof ApiError
+              ? voiceErr.detail
+              : 'Could not save voice profile.';
+          useUiStore
+            .getState()
+            .pushToast(`Account created, but voice enrollment failed: ${detail}`, 'error');
+        }
+      }
+
       stopCamera();
 
       onRegistered({
@@ -349,6 +368,20 @@ export function StudentRegistrationScreen({
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="mt-5">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-xs font-semibold text-[#161614] dark:text-[#E5E6DF]">
+                Voice profile <span className="font-normal text-[#5C5D56] dark:text-[#9A9C92]">(Optional)</span>
+              </span>
+              {voiceAudio && <StatusBadge variant="verified" label="Ready" compact />}
+            </div>
+            <VoiceRecorderCard
+              audioFile={voiceAudio}
+              onChangeAudio={setVoiceAudio}
+              hint="Optionally record a 3–5 second voice sample or upload WAV/FLAC for voice attendance."
+            />
           </div>
 
           <label className="mt-5 flex items-start gap-3 cursor-pointer select-none">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Mic, Plus } from 'lucide-react';
 import type { StudentSubjectProgress, Subject } from '../../types';
 import { computeAttendancePct } from '../../utils/attendance';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -9,6 +9,7 @@ interface StudentDashboardScreenProps {
   enrolledSubjects: Subject[];
   progressMap: Record<string, StudentSubjectProgress>;
   onJoinSubject: () => void;
+  onEnrollVoice: () => void;
   onOpenSubject: (subjectId: string) => void;
   onLeaveSubject: (subjectId: string) => void;
 }
@@ -17,6 +18,7 @@ export function StudentDashboardScreen({
   enrolledSubjects,
   progressMap,
   onJoinSubject,
+  onEnrollVoice,
   onOpenSubject,
   onLeaveSubject,
 }: StudentDashboardScreenProps) {
@@ -34,14 +36,24 @@ export function StudentDashboardScreen({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onJoinSubject}
-          className="min-h-[42px] px-4 rounded-xl bg-[#20211F] text-white hover:bg-[#2D2F2B] dark:bg-[#C4F35E] dark:text-[#141513] dark:hover:bg-[#B6E74F] text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Join subject</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onEnrollVoice}
+            className="min-h-[42px] px-3.5 rounded-xl border border-[#DFDFD8] dark:border-[#32342E] bg-white dark:bg-[#1B1C19] text-sm font-semibold text-[#161614] dark:text-[#F3F3EE] hover:bg-[#F1F1EC] dark:hover:bg-[#252622] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Mic className="w-4 h-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Voice profile</span>
+          </button>
+          <button
+            type="button"
+            onClick={onJoinSubject}
+            className="min-h-[42px] px-4 rounded-xl bg-[#20211F] text-white hover:bg-[#2D2F2B] dark:bg-[#C4F35E] dark:text-[#141513] dark:hover:bg-[#B6E74F] text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Join subject</span>
+          </button>
+        </div>
       </div>
 
       {enrolledSubjects.length === 0 ? (

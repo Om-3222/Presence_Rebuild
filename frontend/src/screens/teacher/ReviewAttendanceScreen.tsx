@@ -162,7 +162,11 @@ export function ReviewAttendanceScreen({
             Tap Confirm to save this session to Records.
           </p>
           <p className="hidden md:block font-medium">
-            Nothing is saved yet. Review the AI results ({draft.totalFacesDetected} faces detected) and click Confirm &amp; save.
+            Nothing is saved yet. Review the AI results (
+            {draft.mode === 'voice'
+              ? `${draft.totalSegments ?? 0} voice segments analysed`
+              : `${draft.totalFacesDetected} faces detected`}
+            ) and click Confirm &amp; save.
           </p>
         </div>
       </div>

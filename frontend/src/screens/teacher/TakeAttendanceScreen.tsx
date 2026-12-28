@@ -4,6 +4,7 @@ import {
   Camera,
   FilePlus2,
   Loader2,
+  Mic,
   Sparkles,
   Trash2,
   X,
@@ -11,6 +12,7 @@ import {
 import type { ClassroomPhoto, Subject } from '../../types';
 import { ApiError } from '../../api/client';
 import { Modal } from '../../components/Modal';
+import { VoiceRecorderCard } from '../../components/VoiceRecorderCard';
 import { formatShortDate, validatePhotoBatch } from '../../utils/attendance';
 
 interface TakeAttendanceScreenProps {
@@ -23,6 +25,12 @@ interface TakeAttendanceScreenProps {
     subjectId: string;
     startTimeIso: string;
     endTimeIso: string;
+  }) => Promise<void>;
+  onAnalyseVoiceComplete: (input: {
+    subjectId: string;
+    startTimeIso: string;
+    endTimeIso: string;
+    audioFile: File;
   }) => Promise<void>;
 }
 
@@ -48,11 +56,14 @@ export function TakeAttendanceScreen({
   photos,
   onChangePhotos,
   onAnalyseComplete,
+  onAnalyseVoiceComplete,
 }: TakeAttendanceScreenProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const [defaults] = useState(getDefaultTimeInputs);
+  const [mode, setMode] = useState<'face' | 'voice'>('face');
+  const [voiceAudio, setVoiceAudio] = useState<File | null>(null);
   const [sessionDate, setSessionDate] = useState(defaults.date);
   const [startTime, setStartTime] = useState(defaults.startTime);
   const [endTime, setEndTime] = useState(defaults.endTime);
@@ -205,11 +216,15 @@ export function TakeAttendanceScreen({
 
   const handleAnalyse = async () => {
     if (!selectedSubjectId) {
-      setError('Create or select a subject before analysing photos.');
+      setError('Create or select a subject before analysing.');
       return;
     }
-    if (photos.length === 0) {
+    if (mode === 'face' && photos.length === 0) {
       setError('Add at least one classroom photo before running face matching.');
+      return;
+    }
+    if (mode === 'voice' && !voiceAudio) {
+      setError('Record or upload a WAV/FLAC classroom audio file before running voice matching.');
       return;
     }
     if (!sessionDate || !startTime || !endTime) {
@@ -231,18 +246,27 @@ export function TakeAttendanceScreen({
     setError(null);
     setAnalysing(true);
     try {
-      await onAnalyseComplete({
-        subjectId: selectedSubjectId,
-        startTimeIso: start.toISOString(),
-        endTimeIso: end.toISOString(),
-      });
+      if (mode === 'voice' && voiceAudio) {
+        await onAnalyseVoiceComplete({
+          subjectId: selectedSubjectId,
+          startTimeIso: start.toISOString(),
+          endTimeIso: end.toISOString(),
+          audioFile: voiceAudio,
+        });
+      } else {
+        await onAnalyseComplete({
+          subjectId: selectedSubjectId,
+          startTimeIso: start.toISOString(),
+          endTimeIso: end.toISOString(),
+        });
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.detail);
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError('Unable to analyse photos. Please try again.');
+        setError('Unable to analyse attendance. Please try again.');
       }
     } finally {
       setAnalysing(false);
@@ -353,44 +377,91 @@ export function TakeAttendanceScreen({
           </div>
         </div>
 
-        {/* Step 2: Classroom Photos */}
+        {/* Step 2: Capture Mode & Media */}
         <div className="mt-6">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <span className="text-xs font-semibold text-[#161614] dark:text-[#E5E6DF]">
-              2. Classroom photos ({photos.length} selected)
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-semibold text-[#161614] dark:text-[#E5E6DF]">
+                {mode === 'face'
+                  ? `2. Classroom photos (${photos.length} selected)`
+                  : '2. Classroom voice audio'}
+              </span>
 
-            <div className="grid grid-cols-2 sm:flex items-center gap-2.5">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                onChange={handleFilesSelected}
-                className="sr-only"
-                aria-label="Upload classroom photos"
-              />
-
-              <button
-                type="button"
-                onClick={() => setCameraOpen(true)}
-                className="min-h-[44px] md:min-h-[40px] px-4 rounded-xl border border-[#DFDFD8] dark:border-[#32342E] bg-white dark:bg-[#1B1C19] text-sm md:text-xs font-semibold text-[#161614] dark:text-[#F3F3EE] hover:bg-[#F1F1EC] dark:hover:bg-[#252622] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              <div
+                role="tablist"
+                aria-label="Attendance recognition mode"
+                className="inline-flex p-0.5 rounded-lg bg-[#EFEFEA] dark:bg-[#242621]"
               >
-                <Camera className="w-4 h-4" aria-hidden="true" />
-                <span className="md:hidden">Camera</span>
-                <span className="hidden md:inline">Use camera</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[44px] md:min-h-[40px] px-4 rounded-xl border border-[#DFDFD8] dark:border-[#32342E] bg-white dark:bg-[#1B1C19] text-sm md:text-xs font-semibold text-[#161614] dark:text-[#F3F3EE] hover:bg-[#F1F1EC] dark:hover:bg-[#252622] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <FilePlus2 className="w-4 h-4" aria-hidden="true" />
-                <span className="md:hidden">Upload</span>
-                <span className="hidden md:inline">Add photos</span>
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'face'}
+                  onClick={() => {
+                    setMode('face');
+                    setError(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    mode === 'face'
+                      ? 'bg-white text-[#161614] shadow-sm dark:bg-[#1B1C19] dark:text-[#F3F3EE]'
+                      : 'text-[#5C5D56] dark:text-[#9A9C92]'
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Photos</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'voice'}
+                  onClick={() => {
+                    setMode('voice');
+                    setError(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    mode === 'voice'
+                      ? 'bg-white text-[#161614] shadow-sm dark:bg-[#1B1C19] dark:text-[#F3F3EE]'
+                      : 'text-[#5C5D56] dark:text-[#9A9C92]'
+                  }`}
+                >
+                  <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Voice</span>
+                </button>
+              </div>
             </div>
+
+            {mode === 'face' && (
+              <div className="grid grid-cols-2 sm:flex items-center gap-2.5">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={handleFilesSelected}
+                  className="sr-only"
+                  aria-label="Upload classroom photos"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setCameraOpen(true)}
+                  className="min-h-[44px] md:min-h-[40px] px-4 rounded-xl border border-[#DFDFD8] dark:border-[#32342E] bg-white dark:bg-[#1B1C19] text-sm md:text-xs font-semibold text-[#161614] dark:text-[#F3F3EE] hover:bg-[#F1F1EC] dark:hover:bg-[#252622] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Camera className="w-4 h-4" aria-hidden="true" />
+                  <span className="md:hidden">Camera</span>
+                  <span className="hidden md:inline">Use camera</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="min-h-[44px] md:min-h-[40px] px-4 rounded-xl border border-[#DFDFD8] dark:border-[#32342E] bg-white dark:bg-[#1B1C19] text-sm md:text-xs font-semibold text-[#161614] dark:text-[#F3F3EE] hover:bg-[#F1F1EC] dark:hover:bg-[#252622] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <FilePlus2 className="w-4 h-4" aria-hidden="true" />
+                  <span className="md:hidden">Upload</span>
+                  <span className="hidden md:inline">Add photos</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {error && (
@@ -403,7 +474,18 @@ export function TakeAttendanceScreen({
             </div>
           )}
 
-          {photos.length === 0 ? (
+          {mode === 'voice' ? (
+            <div className="mt-4">
+              <VoiceRecorderCard
+                audioFile={voiceAudio}
+                onChangeAudio={(file) => {
+                  setVoiceAudio(file);
+                  setError(null);
+                }}
+                hint="Record classroom audio or upload a WAV/FLAC file (max 10 MB) to match enrolled student voices."
+              />
+            </div>
+          ) : photos.length === 0 ? (
             <div className="mt-4 p-8 rounded-2xl border border-dashed border-[#D3D3CB] dark:border-[#33352F] bg-white dark:bg-[#141513] text-center">
               <p className="text-sm font-semibold text-[#161614] dark:text-[#F3F3EE]">
                 No classroom photos added
@@ -458,12 +540,12 @@ export function TakeAttendanceScreen({
             {analysing ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Analysing photos…</span>
+                <span>{mode === 'voice' ? 'Analysing audio…' : 'Analysing photos…'}</span>
               </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
-                <span>Analyse photos</span>
+                <span>{mode === 'voice' ? 'Analyse audio' : 'Analyse photos'}</span>
               </>
             )}
           </button>

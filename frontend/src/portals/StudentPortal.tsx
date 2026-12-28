@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { StudentView } from '../types';
 import { useAuthStore } from '../store/useAuthStore';
 import { useStudentStore } from '../store/useStudentStore';
 import { useUiStore } from '../store/useUiStore';
 import { StudentShell } from '../components/AppShell';
+import { EnrollVoiceModal } from '../components/EnrollVoiceModal';
 import { JoinSubjectModal } from '../components/JoinSubjectModal';
 import { AvailableSubjectsScreen } from '../screens/student/AvailableSubjectsScreen';
 import { StudentDashboardScreen as DashboardScreen } from '../screens/student/DashboardScreen';
@@ -48,8 +50,10 @@ export function StudentPortal() {
 
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
+  const pushToast = useUiStore((s) => s.pushToast);
   const joinSubjectOpen = useUiStore((s) => s.joinSubjectOpen);
   const setJoinSubjectOpen = useUiStore((s) => s.setJoinSubjectOpen);
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false);
 
   const subjects = useStudentStore((s) => s.subjects);
   const availableSubjects = useStudentStore((s) => s.availableSubjects);
@@ -103,6 +107,7 @@ export function StudentPortal() {
                 enrolledSubjects={subjects}
                 progressMap={studentProgress}
                 onJoinSubject={() => setJoinSubjectOpen(true)}
+                onEnrollVoice={() => setVoiceModalOpen(true)}
                 onOpenSubject={(subjectId) => navigate(`/student/subjects/${subjectId}`)}
                 onLeaveSubject={leaveSubject}
               />
@@ -130,6 +135,12 @@ export function StudentPortal() {
         availableSubjects={availableSubjects}
         onClose={() => setJoinSubjectOpen(false)}
         onJoin={joinSubject}
+      />
+
+      <EnrollVoiceModal
+        open={voiceModalOpen}
+        onClose={() => setVoiceModalOpen(false)}
+        onEnrolled={() => pushToast('Voice profile saved')}
       />
     </>
   );

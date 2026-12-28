@@ -95,6 +95,33 @@ export interface BackendAttendancePreviewResponse {
   };
 }
 
+export interface BackendStudentVoiceEnrollResponse {
+  message: string;
+  student_id: number;
+}
+
+export interface BackendVoicePreviewAttendanceItem {
+  student_id: number;
+  name: string;
+  is_present: boolean;
+  matched_segments: number;
+  similarity: number | null;
+}
+
+export interface BackendVoiceAttendancePreviewResponse {
+  subject: {
+    subject_id: number;
+    subject_name?: string;
+    name?: string;
+    subject_code?: string;
+    section?: string;
+  };
+  preview: {
+    total_segments: number;
+    attendance: BackendVoicePreviewAttendanceItem[];
+  };
+}
+
 export interface BackendConfirmAttendanceResponse {
   message: string;
   session_id: number;
@@ -185,6 +212,16 @@ export const loginStudent = (image: File | Blob) => {
 export const getStudentProfile = () =>
   get<BackendStudentProfile>('/api/students/me', { requiresAuth: true });
 
+export const enrollStudentVoice = (audio: File) => {
+  const form = new FormData();
+  form.append('audio', audio);
+  return post<BackendStudentVoiceEnrollResponse>(
+    '/api/students/voice/enroll',
+    form,
+    { requiresAuth: true },
+  );
+};
+
 // ---------- Teacher Subjects ----------
 
 export const createTeacherSubject = (input: {
@@ -255,6 +292,20 @@ export const previewAttendance = (input: {
   }
   return post<BackendAttendancePreviewResponse>(
     '/api/teacher/attendance/preview',
+    form,
+    { requiresAuth: true },
+  );
+};
+
+export const previewVoiceAttendance = (input: {
+  subject_id: number;
+  audio: File;
+}) => {
+  const form = new FormData();
+  form.append('subject_id', String(input.subject_id));
+  form.append('audio', input.audio);
+  return post<BackendVoiceAttendancePreviewResponse>(
+    '/api/teacher/attendance/voice/preview',
     form,
     { requiresAuth: true },
   );

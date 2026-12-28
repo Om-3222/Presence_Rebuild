@@ -90,6 +90,7 @@ export function TeacherPortal() {
   const reviewDraft = useTeacherStore((s) => s.reviewDraft);
   const createSubject = useTeacherStore((s) => s.createSubject);
   const startReview = useTeacherStore((s) => s.startReview);
+  const startVoiceReview = useTeacherStore((s) => s.startVoiceReview);
   const toggleDraftStudent = useTeacherStore((s) => s.toggleDraftStudent);
   const resolveUnmatched = useTeacherStore((s) => s.resolveUnmatched);
   const discardDraft = useTeacherStore((s) => s.discardDraft);
@@ -201,6 +202,10 @@ export function TeacherPortal() {
                 onChangePhotos={setPhotos}
                 onAnalyseComplete={async (input) => {
                   await startReview(input);
+                  navigate('/teacher/review-attendance');
+                }}
+                onAnalyseVoiceComplete={async (input) => {
+                  await startVoiceReview(input);
                   navigate('/teacher/review-attendance');
                 }}
               />

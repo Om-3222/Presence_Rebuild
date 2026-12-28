@@ -104,6 +104,7 @@ export interface UnmatchedFace {
 
 export interface ReviewDraft {
   sessionId?: number;
+  mode?: 'face' | 'voice';
   subjectId: string;
   subjectCode: string;
   subjectName: string;
@@ -117,6 +118,7 @@ export interface ReviewDraft {
   unmatchedFaces: UnmatchedFace[];
   totalEnrolled: number;
   totalFacesDetected: number;
+  totalSegments?: number;
   basePresentOffset: number;
   baseAbsentOffset: number;
 }

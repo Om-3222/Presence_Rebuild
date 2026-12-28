@@ -6,6 +6,7 @@ import {
   getTeacherSubjectStudents,
   getTeacherSubjects,
   previewAttendance,
+  previewVoiceAttendance,
 } from '../api/client';
 import type {
   AttendanceSession,
@@ -46,6 +47,12 @@ interface TeacherState {
     subjectId: string;
     startTimeIso: string;
     endTimeIso: string;
+  }) => Promise<void>;
+  startVoiceReview: (input: {
+    subjectId: string;
+    startTimeIso: string;
+    endTimeIso: string;
+    audioFile: File;
   }) => Promise<void>;
   toggleDraftStudent: (studentId: string) => void;
   resolveUnmatched: (
@@ -240,6 +247,7 @@ export const useTeacherStore = create<TeacherState>((set, get) => ({
 
     set({
       reviewDraft: {
+        mode: 'face',
         subjectId: String(previewRes.subject.subject_id),
         subjectCode: previewRes.subject.subject_code,
         subjectName: previewRes.subject.name,
@@ -253,6 +261,52 @@ export const useTeacherStore = create<TeacherState>((set, get) => ({
         unmatchedFaces,
         totalEnrolled: entries.length,
         totalFacesDetected: previewRes.preview.total_faces_detected,
+        basePresentOffset: 0,
+        baseAbsentOffset: 0,
+      },
+    });
+  },
+
+  startVoiceReview: async ({ subjectId, startTimeIso, endTimeIso, audioFile }) => {
+    const previewRes = await previewVoiceAttendance({
+      subject_id: Number(subjectId),
+      audio: audioFile,
+    });
+
+    const subj = get().subjects.find((s) => s.id === subjectId);
+    const { dateLabel } = formatShortDate(new Date(startTimeIso));
+    const timeRange = formatTimeRange(startTimeIso, endTimeIso);
+
+    const entries = previewRes.preview.attendance.map((item) => ({
+      studentId: String(item.student_id),
+      name: item.name,
+      rollId: `#${item.student_id}`,
+      status: item.is_present ? ('present' as const) : ('absent' as const),
+      confidence:
+        item.similarity !== null ? Math.round(item.similarity * 100) : undefined,
+    }));
+
+    set({
+      reviewDraft: {
+        mode: 'voice',
+        subjectId: String(previewRes.subject.subject_id),
+        subjectCode: previewRes.subject.subject_code ?? subj?.code ?? `SUB-${subjectId}`,
+        subjectName:
+          previewRes.subject.name ??
+          previewRes.subject.subject_name ??
+          subj?.name ??
+          'Subject',
+        section: previewRes.subject.section ?? subj?.section ?? 'N/A',
+        startTimeIso,
+        endTimeIso,
+        dateLabel,
+        timeRange,
+        photos: [],
+        entries,
+        unmatchedFaces: [],
+        totalEnrolled: entries.length,
+        totalFacesDetected: 0,
+        totalSegments: previewRes.preview.total_segments,
         basePresentOffset: 0,
         baseAbsentOffset: 0,
       },

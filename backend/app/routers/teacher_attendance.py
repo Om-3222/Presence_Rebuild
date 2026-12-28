@@ -16,6 +16,11 @@ from app.services.attendance_service import generate_attendance_preview
 from app.services.face_service import FaceRecognitionError
 from datetime import datetime
 from pydantic import BaseModel, Field, StrictBool, model_validator
+from app.services.voice_attendance_service import (
+    generate_voice_attendance_preview,
+)
+from app.services.voice_service import VoiceRecognitionError
+
 
 
 class AttendanceEntry(BaseModel):
@@ -52,6 +57,8 @@ router = APIRouter()
 
 MAX_PHOTOS = 10
 MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5 MB per image
+MAX_VOICE_AUDIO_SIZE = 10 * 1024 * 1024
+
 
 ALLOWED_CONTENT_TYPES = {
     "image/jpeg",
@@ -184,6 +191,120 @@ async def preview_attendance(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(error),
         )
+
+
+
+@router.post("/voice/preview")
+async def preview_voice_attendance(
+    subject_id: int = Form(...),
+    audio: UploadFile = File(...),
+    current_teacher: dict = Depends(get_current_teacher),
+):
+    if audio.content_type not in [
+        "audio/wav",
+        "audio/x-wav",
+        "audio/flac",
+    ]:
+        raise HTTPException(
+            status_code=400,
+            detail="Only WAV and FLAC audio files are supported.",
+        )
+
+    try:
+        audio_bytes = await audio.read(MAX_VOICE_AUDIO_SIZE + 1)
+
+        if len(audio_bytes) > MAX_VOICE_AUDIO_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Audio file must not exceed 10 MB.",
+            )
+
+        if not audio_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Audio file cannot be empty.",
+            )
+
+        supabase = get_supabase()
+
+        # Verify that this subject belongs to the logged-in teacher.
+        subject_response = (
+            supabase.table("subjects")
+            .select("subject_id, name, subject_code, section")
+            .eq("subject_id", subject_id)
+            .eq("teacher_id", current_teacher["teacher_id"])
+            .execute()
+        )
+
+        if not subject_response.data:
+            raise HTTPException(
+                status_code=404,
+                detail="Subject not found.",
+            )
+
+        # Get enrolled student IDs.
+        enrollment_response = (
+            supabase.table("subject_students")
+            .select("student_id")
+            .eq("subject_id", subject_id)
+            .execute()
+        )
+
+        student_ids = [
+            item["student_id"]
+            for item in enrollment_response.data
+        ]
+
+        if not student_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="No students are enrolled in this subject.",
+            )
+
+        # Fetch enrolled students and their voice profiles.
+        students_response = (
+            supabase.table("students")
+            .select("student_id, name, voice_embedding")
+            .in_("student_id", student_ids)
+            .execute()
+        )
+
+        enrolled_students = students_response.data
+
+        if not any(
+            student.get("voice_embedding")
+            for student in enrolled_students
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="No enrolled students have voice profiles.",
+            )
+
+        try:
+            preview = generate_voice_attendance_preview(
+                audio_bytes=audio_bytes,
+                enrolled_students=enrolled_students,
+            )
+        except VoiceRecognitionError as error:
+            raise HTTPException(
+                status_code=400,
+                detail=str(error),
+            ) from error
+
+        return {
+            "subject": subject_response.data[0],
+            "preview": preview,
+        }
+
+    except HTTPException:
+        raise
+    except APIError as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to generate voice attendance preview.",
+        ) from error
+    finally:
+        await audio.close()
 
 
 

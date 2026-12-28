@@ -10,10 +10,15 @@ from app.services.face_service import (
     extract_face_embedding,
     FaceRecognitionError,
 )
+from app.services.voice_service import (
+    extract_voice_embedding,
+    VoiceRecognitionError,
+)
 
 router = APIRouter()
 
 MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5 MB
+MAX_AUDIO_SIZE = 10 * 1024 * 1024  # 10 MB
 
 
 @router.post("/register")
@@ -197,6 +202,83 @@ async def login_student(
 
     finally:
         await image.close()
+
+
+@router.post("/voice/enroll")
+async def enroll_student_voice(
+    audio: UploadFile = File(...),
+    current_student: dict = Depends(get_current_student),
+):
+    # Validate audio format.
+    if audio.content_type not in [
+        "audio/wav",
+        "audio/x-wav",
+        "audio/flac",
+    ]:
+        raise HTTPException(
+            status_code=400,
+            detail="Only WAV and FLAC audio files are supported.",
+        )
+
+    try:
+        # Read audio with a 10 MB limit.
+        audio_bytes = await audio.read(MAX_AUDIO_SIZE + 1)
+
+        if len(audio_bytes) > MAX_AUDIO_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Audio file must not exceed 10 MB.",
+            )
+
+        if not audio_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Audio file cannot be empty.",
+            )
+
+        # Extract voice embedding.
+        try:
+            voice_embedding = extract_voice_embedding(audio_bytes)
+        except VoiceRecognitionError as error:
+            raise HTTPException(
+                status_code=400,
+                detail=str(error),
+            )
+
+        # Save voice embedding to the student's profile.
+        try:
+            result = (
+                get_supabase()
+                .table("students")
+                .update({
+                    "voice_embedding": voice_embedding,
+                })
+                .eq(
+                    "student_id",
+                    current_student["student_id"],
+                )
+                .execute()
+            )
+
+            if not result.data:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Student profile not found.",
+                )
+
+        except APIError as error:
+            raise HTTPException(
+                status_code=500,
+                detail="Could not save voice profile.",
+            ) from error
+
+        return {
+            "message": "Voice profile enrolled successfully.",
+            "student_id": current_student["student_id"],
+        }
+
+    finally:
+        await audio.close()
 
 
 @router.get("/me")
